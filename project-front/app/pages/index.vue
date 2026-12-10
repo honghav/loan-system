@@ -201,8 +201,50 @@
         </div>
       </div>
 
-      <!-- Right Column (1 Col): Overdue Tasks & Activity Stream -->
+      <!-- Right Column (1 Col): Today's Plans, Overdue Tasks & Activity Stream -->
       <div class="space-y-6">
+        <!-- Today's Fixed & Upcoming Schedule -->
+        <div class="p-4 sm:p-5 rounded-2xl bg-[#141b2b] border border-[#232a3a] space-y-4 shadow-xl">
+          <div class="flex items-center justify-between border-b border-[#232a3a] pb-3">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[#c0c1ff] text-[18px]">calendar_month</span>
+              <h3 class="text-sm font-bold text-white">Today's Plans</h3>
+            </div>
+            <NuxtLink to="/plans" class="text-[11px] text-[#4cd7f6] hover:underline">Open Calendar</NuxtLink>
+          </div>
+
+          <div v-if="!todayPlans.length" class="py-3 text-center text-xs text-[#908fa0]">
+            No plans scheduled for today.
+          </div>
+
+          <div v-else class="space-y-2.5">
+            <NuxtLink
+              v-for="occ in todayPlans.slice(0, 4)"
+              :key="occ.occurrenceKey"
+              to="/plans"
+              class="p-2.5 rounded-xl bg-[#070e1d] border border-[#232a3a] hover:border-[#8083ff]/50 flex items-center justify-between gap-2 text-xs transition-colors"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="w-2.5 h-2.5 rounded-full shrink-0"
+                  :style="{ backgroundColor: occ.color }"
+                ></span>
+                <div class="min-w-0">
+                  <div class="font-semibold text-white truncate" :class="{ 'line-through opacity-60': occ.log?.status === 'COMPLETED' }">
+                    {{ occ.title }}
+                  </div>
+                  <div class="text-[10px] text-[#908fa0]">
+                    {{ occ.planType }} • {{ occ.category }}
+                  </div>
+                </div>
+              </div>
+              <span class="text-[10px] font-mono text-[#4cd7f6] shrink-0">
+                {{ occ.isAllDay ? 'All Day' : occ.startTime || '--:--' }}
+              </span>
+            </NuxtLink>
+          </div>
+        </div>
+
         <!-- Overdue Action Items List -->
         <div class="p-4 sm:p-5 rounded-2xl bg-[#141b2b] border border-[#232a3a] space-y-4 shadow-xl">
           <div class="flex items-center justify-between border-b border-[#232a3a] pb-3">
@@ -275,7 +317,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import type { DashboardOverviewDto } from '~/model_dto/dashboard.dto';
+import type { PlanOccurrenceDto } from '~/model_dto/plan.dto';
 import { useDashboardService } from '~/composables/useDashboardService';
+import { usePlanService } from '~/composables/usePlanService';
 
 useSeoMeta({
   title: 'Executive Operations Deck - PPM',
@@ -283,15 +327,28 @@ useSeoMeta({
 });
 
 const dashboardService = useDashboardService();
+const planService = usePlanService();
 const stats = ref<DashboardOverviewDto | null>(null);
+const todayPlans = ref<PlanOccurrenceDto[]>([]);
 const loading = ref(true);
 const errorMsg = ref('');
+
+const formatLocalToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const fetchDashboardData = async () => {
   try {
     loading.value = true;
     errorMsg.value = '';
-    stats.value = await dashboardService.getDashboardOverview();
+    const today = formatLocalToday();
+    const [overview, cal] = await Promise.all([
+      dashboardService.getDashboardOverview(),
+      planService.getCalendarFeed({ fromDate: today, toDate: today, includeTasks: false }).catch(() => ({ occurrences: [], tasks: [] })),
+    ]);
+    stats.value = overview;
+    todayPlans.value = cal.occurrences;
   } catch (err: any) {
     console.error('Failed to load dashboard:', err);
     errorMsg.value = 'Unable to connect to Core Backend v2. Please ensure NestJS is running on http://localhost:8000.';
@@ -317,6 +374,7 @@ const getActivityIcon = (action: string) => {
   if (action.includes('PROJECT')) return 'folder';
   if (action.includes('FEATURE')) return 'account_tree';
   if (action.includes('TASK')) return 'check_box';
+  if (action.includes('PLAN')) return 'calendar_month';
   return 'notifications';
 };
 

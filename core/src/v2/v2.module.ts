@@ -8,6 +8,7 @@ import { TaskModule } from './modules/tasks/task.module';
 import { DocumentModule } from './modules/document/document.module';
 import { ActivityModule } from './modules/activities/activity.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { PlanModule } from './modules/plans/plan.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     DocumentModule,
     ActivityModule,
     DashboardModule,
+    PlanModule,
   ],
 })
 export class V2Module {}

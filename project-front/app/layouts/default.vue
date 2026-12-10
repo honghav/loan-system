@@ -266,6 +266,7 @@ const newProject = ref({
 
 const navItems = [
   { path: '/', title: 'Dashboard', icon: 'dashboard' },
+  { path: '/plans', title: 'Planner & Calendar', icon: 'calendar_month' },
   { path: '/projects', title: 'Projects', icon: 'folder' },
   { path: '/kanban', title: 'Task Kanban', icon: 'view_kanban' },
   { path: '/documents', title: 'Documents', icon: 'description' },

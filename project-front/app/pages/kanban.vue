@@ -60,7 +60,16 @@
       <div
         v-for="col in displayedColumns"
         :key="col.status"
-        class="bg-[#141b2b]/90 border border-[#232a3a] rounded-2xl p-4 flex flex-col gap-4 min-h-[350px] sm:min-h-[500px] shadow-xl"
+        class="rounded-2xl p-4 flex flex-col gap-4 min-h-[350px] sm:min-h-[500px] shadow-xl border transition-all duration-150"
+        :class="
+          dragOverColumn === col.status && draggedFromStatus !== col.status
+            ? 'bg-[#191f2f] border-[#4cd7f6] ring-2 ring-[#4cd7f6]/30'
+            : 'bg-[#141b2b]/90 border-[#232a3a]'
+        "
+        @dragover.prevent="onDragOver(col.status, $event)"
+        @dragenter.prevent="dragOverColumn = col.status"
+        @dragleave="onDragLeave(col.status, $event)"
+        @drop.prevent="onDrop(col.status, $event)"
       >
         <!-- Column Header -->
         <div class="flex items-center justify-between pb-3 border-b border-[#232a3a]">
@@ -73,6 +82,14 @@
           </span>
         </div>
 
+        <!-- Drop Hint Banner when dragging over another column -->
+        <div
+          v-if="dragOverColumn === col.status && draggedFromStatus !== col.status"
+          class="py-2.5 px-3 rounded-xl border border-dashed border-[#4cd7f6]/60 bg-[#4cd7f6]/10 text-center text-[11px] font-semibold text-[#4cd7f6]"
+        >
+          Drop here to move to {{ col.title }}
+        </div>
+
         <!-- Task Cards Container -->
         <div class="space-y-3 flex-1 overflow-y-auto max-h-[550px] sm:max-h-[650px] pr-1">
           <div v-if="!getTasksByStatus(col.status).length" class="py-8 text-center text-xs text-[#908fa0] italic">
@@ -82,12 +99,25 @@
           <div
             v-for="task in getTasksByStatus(col.status)"
             :key="task.id"
-            class="p-4 rounded-xl bg-[#070e1d] border border-[#232a3a] hover:border-[#8083ff]/40 transition-all space-y-3 group shadow-md"
+            draggable="true"
+            class="p-4 rounded-xl bg-[#070e1d] border hover:border-[#8083ff]/50 transition-all space-y-3 group shadow-md cursor-grab active:cursor-grabbing select-none"
+            :class="
+              draggedTaskId === task.id
+                ? 'opacity-45 scale-[0.98] border-[#8083ff]'
+                : 'border-[#232a3a]'
+            "
+            @dragstart="onDragStart(task, $event)"
+            @dragend="onDragEnd"
           >
             <div class="flex items-start justify-between gap-2">
-              <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded" :class="getPriorityClass(task.priority)">
-                {{ task.priority }}
-              </span>
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[14px] text-[#908fa0]/60 group-hover:text-[#c0c1ff] transition-colors">
+                  drag_indicator
+                </span>
+                <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded" :class="getPriorityClass(task.priority)">
+                  {{ task.priority }}
+                </span>
+              </div>
               <button
                 @click="deleteTask(task.id)"
                 class="text-[#908fa0] hover:text-red-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity p-0.5"
@@ -172,7 +202,7 @@
               <select v-model="newTask.status" class="w-full h-10 px-3 bg-[#070e1d] text-white text-xs rounded-xl border border-[#232a3a] focus:outline-none focus:border-[#8083ff]">
                 <option value="TODO">Todo</option>
                 <option value="IN_PROGRESS">In Progress</option>
-                <option value="IN_REVIEW">In Review</option>
+                <option value="BLOCKED">In Review</option>
                 <option value="DONE">Done</option>
               </select>
             </div>
@@ -223,6 +253,9 @@ const selectedProjectId = ref<string>((route.query.projectId as string) || '');
 const isCreateTaskModalOpen = ref(false);
 const isSubmitting = ref(false);
 const mobileActiveColumn = ref<string>('ALL');
+const draggedTaskId = ref<string | null>(null);
+const draggedFromStatus = ref<TaskStatus | null>(null);
+const dragOverColumn = ref<TaskStatus | null>(null);
 
 const newTask = ref({
   projectId: '',
@@ -289,16 +322,67 @@ const getTasksByStatus = (status: TaskStatus) => {
 };
 
 const changeTaskStatus = async (taskId: string, newStatus: TaskStatus) => {
+  const target = tasks.value.find((t) => t.id === taskId);
+  const previousStatus = target?.status;
+  if (target) {
+    if (target.status === newStatus) return;
+    target.status = newStatus;
+  }
+
   try {
-    await taskService.updateTaskStatus(taskId,  newStatus );
-    const target = tasks.value.find((t) => t.id === taskId);
-    if (target) {
-      target.status = newStatus;
-    }
+    await taskService.updateTaskStatus(taskId, newStatus);
   } catch (err) {
     console.error('Failed to update task status:', err);
-    loadTasks();
+    if (target && previousStatus) {
+      target.status = previousStatus;
+    } else {
+      loadTasks();
+    }
   }
+};
+
+const onDragStart = (task: TaskDto, event: DragEvent) => {
+  draggedTaskId.value = task.id;
+  draggedFromStatus.value = task.status;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', task.id);
+  }
+};
+
+const onDragOver = (status: TaskStatus, event: DragEvent) => {
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'move';
+  }
+  dragOverColumn.value = status;
+};
+
+const onDragLeave = (status: TaskStatus, event: DragEvent) => {
+  const currentTarget = event.currentTarget as HTMLElement | null;
+  const related = event.relatedTarget as Node | null;
+  if (currentTarget && related && currentTarget.contains(related)) {
+    return;
+  }
+  if (dragOverColumn.value === status) {
+    dragOverColumn.value = null;
+  }
+};
+
+const onDrop = async (targetStatus: TaskStatus, event: DragEvent) => {
+  const taskId =
+    draggedTaskId.value || event.dataTransfer?.getData('text/plain') || null;
+  dragOverColumn.value = null;
+  draggedTaskId.value = null;
+  draggedFromStatus.value = null;
+
+  if (!taskId) return;
+  await changeTaskStatus(taskId, targetStatus);
+};
+
+const onDragEnd = () => {
+  draggedTaskId.value = null;
+  draggedFromStatus.value = null;
+  dragOverColumn.value = null;
 };
 
 const deleteTask = async (taskId: string) => {

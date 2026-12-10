@@ -47,6 +47,7 @@ async function bootstrap() {
     .addTag('Documents', 'Project documentation and technical notes endpoints')
     .addTag('Activities', 'Project activity audit history')
     .addTag('Dashboard', 'Overview statistics & overdue tracking')
+    .addTag('Plans', 'Google Calendar-style fixed & upcoming plans with Telegram alerts')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

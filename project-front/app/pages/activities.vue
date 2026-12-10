@@ -108,6 +108,7 @@ const getActivityIcon = (action: string) => {
   if (action.includes('PROJECT')) return 'folder';
   if (action.includes('FEATURE')) return 'account_tree';
   if (action.includes('TASK')) return 'check_box';
+  if (action.includes('PLAN')) return 'calendar_month';
   return 'notifications';
 };
 
